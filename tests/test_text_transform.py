@@ -29,6 +29,30 @@ class TestCleanupWhitespaceOnlyText(unittest.TestCase):
         for value in (" ", "\n"):
             self.assertEqual(cleanup_en_chapter_title(value), "")
 
+    def test_cleanup_text_keeps_elements_with_child_elements(self):
+        # A paragraph whose content starts with an inline tag has no text of its
+        # own, and a wrapper element has none either. Both used to be dropped
+        # entirely, losing the content inside them.
+        self.assertEqual(cleanup_text("<p><i>it</i> tail</p>"), "<p><i>it</i> tail</p>")
+        self.assertEqual(cleanup_text("<div><p>text</p></div>"), "<div><p>text</p></div>")
+        self.assertEqual(
+            cleanup_text("<ul><li>a</li><li>b</li></ul>"),
+            "<ul><li>a</li><li>b</li></ul>",
+        )
+        self.assertEqual(
+            cleanup_text("<blockquote><p>q</p></blockquote>"),
+            "<blockquote><p>q</p></blockquote>",
+        )
+
+    def test_cleanup_text_still_drops_genuinely_empty_elements(self):
+        self.assertEqual(cleanup_text("<p></p>"), "")
+        self.assertEqual(cleanup_text("<p></p><div></div>"), "")
+        self.assertEqual(cleanup_text("<p>a</p><p></p>"), "<p>a</p>")
+
+    def test_cleanup_chapter_title_removes_wrapper_with_attributes(self):
+        self.assertEqual(cleanup_chapter_title("<p>Title</p>"), "Title")
+        self.assertEqual(cleanup_chapter_title('<p class="title">Title</p>'), "Title")
+
     def test_cleanup_text_none_and_empty_unaffected(self):
         self.assertIsNone(cleanup_text(None))
         self.assertEqual(cleanup_text(""), "")
