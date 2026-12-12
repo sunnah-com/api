@@ -18,12 +18,17 @@ def fix_html(text, remove_wrapper=False):
 
     children = []
     for elem in doc.body:
-        if not elem.text:
+        # Keep an element unless it is genuinely empty. Testing `elem.text` alone
+        # dropped every element whose content starts with a child tag: a paragraph
+        # such as <p><i>...</i> text</p> has no text of its own, and a <div> or
+        # <ul> wrapper has none either, so their whole content was lost.
+        if not elem.text and len(elem) == 0:
             continue
         children.append(lxml.etree.tostring(elem, encoding="unicode"))
     text = "\n".join(children)
     if remove_wrapper:
-        text = re.sub(r"^<p>", "", text)
+        # The wrapper can carry attributes, e.g. <p class="...">.
+        text = re.sub(r"^<p(?:\s[^>]*)?>", "", text)
         text = re.sub(r"</p>$", "", text)
     text = re.sub(r"</?c_q\d+>", "", text)  # remove <c_q10> like tags
     return text
