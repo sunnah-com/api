@@ -6,7 +6,7 @@ from sqlalchemy import and_, func, or_
 from werkzeug.exceptions import HTTPException
 
 from app_setup import app
-from hadith_number import matches_hadith_number
+from hadith_number import HadithNumberQuery
 from models import Book, Chapter, Hadith, HadithCollection
 
 # sunnah.com publishes these as standalone collections, but their hadiths are
@@ -81,14 +81,7 @@ def ref_match(results, collection, hadith_number):
 
 def filter_hadith_number(query, hadith_number):
     """Match `hadith_number` exactly, else as one part of a combined number like "6924, 6925"."""
-    exact = query.filter(Hadith.hadithNumber == hadith_number)
-
-    if exact.first() is not None:
-        return exact
-
-    candidates = query.filter(Hadith.hadithNumber.contains(hadith_number, autoescape=True)).with_entities(Hadith.arabicURN, Hadith.hadithNumber)
-    urns = [urn for urn, stored in candidates if matches_hadith_number(stored, hadith_number)]
-    return query.filter(Hadith.arabicURN.in_(urns))
+    return HadithNumberQuery(query, Hadith, hadith_number)
 
 
 @app.before_request
