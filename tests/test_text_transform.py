@@ -1,6 +1,6 @@
 import unittest
 
-from text_transform import cleanup_text, cleanup_en_text, cleanup_chapter_title, cleanup_en_chapter_title
+from text_transform import cleanup_text, cleanup_en_text, cleanup_chapter_title, cleanup_en_chapter_title, fix_html
 
 
 class TestCleanupWhitespaceOnlyText(unittest.TestCase):
@@ -43,6 +43,19 @@ class TestCleanupWhitespaceOnlyText(unittest.TestCase):
             cleanup_text("<blockquote><p>q</p></blockquote>"),
             "<blockquote><p>q</p></blockquote>",
         )
+
+    def test_cleanup_text_keeps_tail_after_empty_element(self):
+        # The element renders nothing, but the text after it is content of its own
+        # and used to be dropped along with the element.
+        self.assertEqual(cleanup_text("<p></p> tail"), "tail")
+        self.assertEqual(cleanup_text("<br/> tail"), "tail")
+        self.assertEqual(cleanup_text("<p></p> a & b"), "a &amp; b")
+        self.assertEqual(fix_html("<p></p> a & b"), " a &amp; b")
+
+    def test_cleanup_text_drops_wrappers_holding_only_empty_tags(self):
+        self.assertEqual(cleanup_text("<div><p></p></div>"), "")
+        self.assertEqual(cleanup_text("<p><!-- note --></p>"), "")
+        self.assertEqual(cleanup_text("<p>   </p>"), "")
 
     def test_cleanup_text_still_drops_genuinely_empty_elements(self):
         self.assertEqual(cleanup_text("<p></p>"), "")
