@@ -1,6 +1,15 @@
 import re
-import lxml.html
+import xml.sax.saxutils
+
 import lxml
+import lxml.html
+
+
+def _has_text(elem):
+    """Return whether an element holds any visible text of its own or below it."""
+    if elem.text and elem.text.strip():
+        return True
+    return any(_has_text(child) for child in elem if isinstance(child.tag, str))
 
 
 def fix_html(text, remove_wrapper=False):
@@ -21,10 +30,15 @@ def fix_html(text, remove_wrapper=False):
         # Keep an element unless it is genuinely empty. Testing `elem.text` alone
         # dropped every element whose content starts with a child tag: a paragraph
         # such as <p><i>...</i> text</p> has no text of its own, and a <div> or
-        # <ul> wrapper has none either, so their whole content was lost.
-        if not elem.text and len(elem) == 0:
-            continue
-        children.append(lxml.etree.tostring(elem, encoding="unicode"))
+        # <ul> wrapper has none either, so their whole content was lost. The test
+        # is recursive so that a wrapper holding only empty tags still counts as
+        # empty, and a comment node is not content.
+        if _has_text(elem):
+            children.append(lxml.etree.tostring(elem, encoding="unicode"))
+        elif elem.tail and elem.tail.strip():
+            # The element renders nothing, but the text after it is content of its
+            # own: <p></p> tail keeps its tail the same way <p>a</p> tail does.
+            children.append(xml.sax.saxutils.escape(elem.tail))
     text = "\n".join(children)
     if remove_wrapper:
         # The wrapper can carry attributes, e.g. <p class="...">.
