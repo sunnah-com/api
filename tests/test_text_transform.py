@@ -73,6 +73,13 @@ class TestCleanupWhitespaceOnlyText(unittest.TestCase):
     def test_cleanup_text_normal_html_still_works(self):
         self.assertEqual(cleanup_text("<p>Hello</p>"), "<p>Hello</p>")
 
+    def test_cleanup_text_keeps_text_that_has_no_markup(self):
+        # A field with no tags at all is still text. document_fromstring puts it in body as
+        # a text node, and the element walk used to leave nothing behind.
+        self.assertEqual(cleanup_text("باب الوضوء"), "باب الوضوء")
+        self.assertEqual(cleanup_chapter_title("Kitab al-Wudu"), "Kitab al-Wudu")
+        self.assertEqual(fix_html("a & b"), "a & b")
+
 
 if __name__ == "__main__":
     unittest.main()
