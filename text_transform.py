@@ -39,6 +39,10 @@ def fix_html(text, remove_wrapper=False):
             # The element renders nothing, but the text after it is content of its
             # own: <p></p> tail keeps its tail the same way <p>a</p> tail does.
             children.append(xml.sax.saxutils.escape(elem.tail))
+    if not children:
+        # A field with no markup at all is text, not an empty document: lxml puts it in
+        # body as a text node, and dropping it blanked every plain-text field.
+        return "" if len(doc.body) else text
     text = "\n".join(children)
     if remove_wrapper:
         # The wrapper can carry attributes, e.g. <p class="...">.
