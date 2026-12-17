@@ -19,6 +19,12 @@ class TestMatchesHadithNumber(unittest.TestCase):
         for number in ("6924", "6925"):
             self.assertTrue(matches_hadith_number("6924 - 6925", number))
 
+    def test_mixed_separators(self):
+        for number in ("1", "2", "3"):
+            self.assertTrue(matches_hadith_number("1, 2-3", number))
+            self.assertTrue(matches_hadith_number("1-2, 3", number))
+        self.assertTrue(matches_hadith_number("7000-7001, 7002", "7000-7001"))
+
     def test_exact_number(self):
         self.assertTrue(matches_hadith_number("6924", "6924"))
 
@@ -66,6 +72,7 @@ class TestHadithNumberQuery(unittest.TestCase):
             (3, "bukhari", "7000-7001"),
             (4, "bukhari", "1%"),
             (5, "bukhari", "10"),
+            (7, "bukhari", "9001, 9002-9003"),
             (6, "muslim", "6924"),
         ]
         rows += [(10 + i, "bukhari", "8000, 8001") for i in range(3)]
@@ -81,6 +88,10 @@ class TestHadithNumberQuery(unittest.TestCase):
         return self.HadithNumberQuery(query, self.Hadith, number)
 
     def count_queries(self, fn):
+        result, statements = self.record_queries(fn)
+        return result, len(statements)
+
+    def record_queries(self, fn):
         statements = []
 
         def record(conn, cursor, statement, *args):
@@ -91,7 +102,7 @@ class TestHadithNumberQuery(unittest.TestCase):
             result = fn()
         finally:
             event.remove(self.db.engine, "before_cursor_execute", record)
-        return result, len(statements)
+        return result, statements
 
     def test_exact_hit_runs_a_single_query(self):
         row, queries = self.count_queries(lambda: self.lookup("6925").first_or_404())
@@ -111,6 +122,31 @@ class TestHadithNumberQuery(unittest.TestCase):
     def test_falls_back_to_combined_number(self):
         self.assertEqual(self.lookup("6924").first_or_404().arabicURN, 1)
         self.assertEqual(self.lookup("7001").first_or_404().arabicURN, 3)
+
+    def test_falls_back_to_middle_of_mixed_combined_number(self):
+        self.assertEqual(self.lookup("9002").first_or_404().arabicURN, 7)
+
+    def test_fallback_scan_is_unordered(self):
+        query = self.lookup("6924").order_by(self.Hadith.englishURN)
+        row, statements = self.record_queries(lambda: query.first_or_404())
+        self.assertEqual(row.arabicURN, 1)
+        exact, candidates, result = statements
+        self.assertIn("ORDER BY", exact)
+        self.assertNotIn("ORDER BY", candidates)
+        self.assertIn("ORDER BY", result)
+
+    def test_out_of_range_probe_is_unordered(self):
+        query = self.lookup("6925").order_by(self.Hadith.englishURN)
+
+        def paginate():
+            try:
+                query.paginate(page=2, per_page=2)
+            except NotFound:
+                return
+            self.fail("expected NotFound")
+
+        _, statements = self.record_queries(paginate)
+        self.assertNotIn("ORDER BY", statements[-1])
 
     def test_fallback_respects_filters(self):
         self.assertEqual(self.lookup("6924", "muslim").first_or_404().arabicURN, 6)

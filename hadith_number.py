@@ -1,9 +1,15 @@
+import re
+
 from werkzeug.exceptions import NotFound
+
+_SEPARATORS = re.compile(r"[,-]")
 
 
 def matches_hadith_number(stored, number):
     """Check if `number` is one part of a combined number like "6924, 6925" or "6924-6925"."""
-    return any(part.strip() == number for separator in (",", "-") for part in stored.split(separator))
+    # Split on each separator alone and on both, so "1, 2-3" also yields "2"
+    splits = (stored.split(","), stored.split("-"), _SEPARATORS.split(stored))
+    return any(part.strip() == number for parts in splits for part in parts)
 
 
 class HadithNumberQuery:
@@ -27,7 +33,8 @@ class HadithNumberQuery:
         return self.query.filter(self.model.hadithNumber == self.number)
 
     def combined(self):
-        candidates = self.query.filter(self.model.hadithNumber.contains(self.number, autoescape=True))
+        # Only the URNs are needed here, so skip the route's ordering
+        candidates = self.query.order_by(None).filter(self.model.hadithNumber.contains(self.number, autoescape=True))
         candidates = candidates.with_entities(self.model.arabicURN, self.model.hadithNumber)
         urns = [urn for urn, stored in candidates if matches_hadith_number(stored, self.number)]
         return self.query.filter(self.model.arabicURN.in_(urns))
@@ -43,7 +50,7 @@ class HadithNumberQuery:
                 return page
         except NotFound:
             # An empty page past the first: only an out of range page if exact rows exist
-            if self.exact.with_entities(self.model.arabicURN).first() is not None:
+            if self.exact.order_by(None).with_entities(self.model.arabicURN).first() is not None:
                 raise
 
         return self.combined().paginate(**kwargs)
