@@ -24,59 +24,53 @@ class TestCleanupWhitespaceOnlyText(unittest.TestCase):
 
 
 class TestFixHtml(unittest.TestCase):
-    def test_cleanup_text_keeps_elements_with_child_elements(self):
-        self.assertEqual(cleanup_text("<p><i>it</i> tail</p>"), "<p><i>it</i> tail</p>")
-        self.assertEqual(cleanup_text("<div><p>text</p></div>"), "<div><p>text</p></div>")
-        self.assertEqual(
-            cleanup_text("<ul><li>a</li><li>b</li></ul>"),
+    def test_keeps_nested_content(self):
+        for text in (
+            "<p><i>it</i> tail</p>",
+            "<div><p>text</p></div>",
             "<ul><li>a</li><li>b</li></ul>",
-        )
-        self.assertEqual(
-            cleanup_text("<blockquote><p>q</p></blockquote>"),
             "<blockquote><p>q</p></blockquote>",
-        )
+        ):
+            self.assertEqual(cleanup_text(text), text)
 
-    def test_cleanup_text_keeps_tail_after_empty_element(self):
-        self.assertEqual(cleanup_text("<p></p> tail"), "tail")
-        self.assertEqual(cleanup_text("<br/> tail"), "tail")
+    def test_keeps_text_after_top_level_elements(self):
+        for text in ("<p></p> tail", "<br/> tail"):
+            self.assertEqual(cleanup_text(text), "tail", msg=text)
+        self.assertEqual(cleanup_text("<p>a</p> tail"), "<p>a</p> tail")
+        self.assertEqual(cleanup_text("<p>One</p><!-- note --> tail"), "<p>One</p> tail")
         self.assertEqual(cleanup_text("<p></p> a & b"), "a &amp; b")
         self.assertEqual(fix_html("<p></p> a & b"), " a &amp; b")
-        self.assertEqual(cleanup_text("<p>a</p> tail"), "<p>a</p> tail")
+
+    def test_keeps_text_after_nested_elements(self):
         self.assertEqual(cleanup_text("<p> <br/>Text</p>"), "<p> <br/>Text</p>")
         self.assertEqual(cleanup_text("<p><span></span>Text</p>"), "<p><span/>Text</p>")
 
-    def test_cleanup_text_keeps_leading_text_and_inline_markup(self):
-        self.assertEqual(cleanup_text("One & two <i>three</i> four"), "<p>One &amp; two <i>three</i> four</p>")
-        self.assertEqual(cleanup_chapter_title("One & two <i>three</i> four"), "One &amp; two <i>three</i> four")
+    def test_keeps_leading_text_and_inline_markup(self):
+        text = "One & two <i>three</i> four"
+        self.assertEqual(cleanup_text(text), "<p>One &amp; two <i>three</i> four</p>")
+        self.assertEqual(cleanup_chapter_title(text), "One &amp; two <i>three</i> four")
 
-    def test_cleanup_text_preserves_paragraph_separators(self):
+    def test_separates_paragraphs_with_one_newline(self):
         text = "<p>One</p>\n<p><i>Two</i></p>"
         self.assertEqual(cleanup_text("<p>One</p><p><i>Two</i></p>"), text)
         self.assertEqual(cleanup_text(text), text)
 
-    def test_cleanup_text_drops_wrappers_holding_only_empty_tags(self):
-        self.assertEqual(cleanup_text("<div><p></p></div>"), "")
-        self.assertEqual(cleanup_text("<p><!-- note --></p>"), "")
-        self.assertEqual(cleanup_text("<!-- note -->"), "")
-        self.assertEqual(cleanup_text("<p>One</p><!-- note --> tail"), "<p>One</p> tail")
-        self.assertEqual(cleanup_text("<p>   </p>"), "")
-
-    def test_cleanup_text_still_drops_genuinely_empty_elements(self):
-        self.assertEqual(cleanup_text("<p></p>"), "")
-        self.assertEqual(cleanup_text("<p></p><div></div>"), "")
+    def test_drops_empty_elements_and_comments(self):
+        for text in ("<p></p>", "<p>   </p>", "<p></p><div></div>", "<div><p></p></div>", "<p><!-- note --></p>", "<!-- note -->"):
+            self.assertEqual(cleanup_text(text), "", msg=text)
         self.assertEqual(cleanup_text("<p>a</p><p></p>"), "<p>a</p>")
 
-    def test_cleanup_chapter_title_removes_wrapper_with_attributes(self):
-        self.assertEqual(cleanup_chapter_title("<p>Title</p>"), "Title")
-        self.assertEqual(cleanup_chapter_title('<p class="title">Title</p>'), "Title")
+    def test_chapter_title_unwraps_a_single_paragraph(self):
+        for title in ("<p>Title</p>", '<p class="title">Title</p>'):
+            self.assertEqual(cleanup_chapter_title(title), "Title", msg=title)
         self.assertEqual(cleanup_chapter_title('<p class="title"><i>One</i> & two</p>'), "<i>One</i> &amp; two")
 
-    def test_cleanup_chapter_title_keeps_paragraphs_with_siblings(self):
+    def test_chapter_title_keeps_paragraphs_with_siblings(self):
         self.assertEqual(cleanup_chapter_title('<p class="a">One</p><p class="b">Two</p>'), '<p class="a">One</p>\n<p class="b">Two</p>')
         self.assertEqual(cleanup_chapter_title("<p>Title</p> tail"), "<p>Title</p> tail")
         self.assertEqual(cleanup_chapter_title("Prefix <p>Title</p>"), "<p>Prefix </p>\n<p>Title</p>")
 
-    def test_cleanup_chapter_title_keeps_nested_verse_link(self):
+    def test_chapter_title_keeps_nested_verse_link(self):
         title = '<a id="q79" name="q79" href="javascript:openquran(3,83,83)"><c_q79>Verse</c_q79></a> tail'
         self.assertEqual(cleanup_chapter_title(title), '<a href="https://quran.com/4/83-83">Verse</a> tail')
 
@@ -91,8 +85,8 @@ class TestFixHtml(unittest.TestCase):
         self.assertEqual(cleanup_text("باب الوضوء"), "<p>باب الوضوء</p>")
         self.assertEqual(cleanup_chapter_title("باب الوضوء"), "باب الوضوء")
         self.assertEqual(cleanup_chapter_title("Kitab al-Wudu"), "Kitab al-Wudu")
-        self.assertEqual(fix_html("a & b"), "<p>a &amp; b</p>")
-        self.assertEqual(fix_html("a &amp; b"), "<p>a &amp; b</p>")
+        for text in ("a & b", "a &amp; b"):
+            self.assertEqual(fix_html(text), "<p>a &amp; b</p>", msg=text)
 
 
 if __name__ == "__main__":

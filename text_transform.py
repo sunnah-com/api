@@ -14,7 +14,7 @@ def fix_html(text, remove_wrapper=False):
         text = "<p>" + text
 
     body = html.fragment_fromstring(text, create_parent="div")
-    for anchor in body.findall(".//a"):
+    for anchor in body.iterfind(".//a"):
         anchor.attrib.pop("id", None)
         anchor.attrib.pop("name", None)
 
@@ -25,8 +25,8 @@ def fix_html(text, remove_wrapper=False):
     if remove_wrapper and len(body) == 1 and body[0].tag == "p" and not body.text and not body[0].tail:
         body = body[0]
     else:
-        for elem in body[:-1]:
-            if not elem.tail:
+        for elem in body:
+            if not elem.tail and elem.getnext() is not None:
                 elem.tail = "\n"
 
     text = escape(body.text or "") + "".join(etree.tostring(elem, encoding="unicode") for elem in body)
