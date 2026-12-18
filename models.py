@@ -100,6 +100,7 @@ class CollectionGrades(db.Model):
 
 class Hadith(db.Model):
     __tablename__ = "HadithTable"
+    __mapper_args__ = {"exclude_properties": ["ourHadithNumber", "last_updated", "xrefs"]}
 
     rel_collection = db.relationship(
         CollectionGrades,
