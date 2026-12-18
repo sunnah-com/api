@@ -93,11 +93,20 @@ class Chapter(db.Model):
         }
 
 
+class CollectionGrades(db.Model):
+    __table__ = HadithCollection.__table__
+    __mapper_args__ = {"include_properties": ["collectionID", "englishgrade1", "arabicgrade1"]}
+
+
 class Hadith(db.Model):
     __tablename__ = "HadithTable"
+    __mapper_args__ = {"exclude_properties": ["ourHadithNumber", "last_updated", "xrefs"]}
 
     rel_collection = db.relationship(
-        "HadithCollection", primaryjoin="Hadith.collection == HadithCollection.name", foreign_keys="Hadith.collection", lazy="joined"
+        CollectionGrades,
+        primaryjoin=lambda: db.foreign(Hadith.collection) == CollectionGrades.__table__.c.name,
+        lazy="joined",
+        viewonly=True,
     )
 
     def get_grade(self, field_name):
