@@ -1,30 +1,35 @@
 import re
-import lxml.html
-import lxml
+from xml.sax.saxutils import escape
+
+from lxml import etree, html
 
 
 def fix_html(text, remove_wrapper=False):
-    """Fix invalid html, remove unnecessary attribs, tags and whitespace"""
-    text = text.strip()
-    text = text.replace("\r", "")  # remove \r as lxml escapes it
+    """Clean an HTML fragment and optionally unwrap a single paragraph."""
+    text = text.strip().replace("\r", "")
     if not text:
         return ""
-    doc = lxml.html.document_fromstring(text)
+    # Keep the API's paragraph format across libxml2 versions.
+    if not text.startswith("<"):
+        text = "<p>" + text
 
-    anchors = doc.body.findall(".//a")
-    for anchor in anchors:
+    body = html.fragment_fromstring(text, create_parent="div")
+    for anchor in body.iterfind(".//a"):
         anchor.attrib.pop("id", None)
         anchor.attrib.pop("name", None)
 
-    children = []
-    for elem in doc.body:
-        if not elem.text:
-            continue
-        children.append(lxml.etree.tostring(elem, encoding="unicode"))
-    text = "\n".join(children)
-    if remove_wrapper:
-        text = re.sub(r"^<p>", "", text)
-        text = re.sub(r"</p>$", "", text)
+    for elem in list(body):
+        if not isinstance(elem.tag, str) or not any(part.strip() for part in elem.itertext()):
+            elem.drop_tree()  # Keep the text that follows the element.
+
+    if remove_wrapper and len(body) == 1 and body[0].tag == "p" and not body.text and not body[0].tail:
+        body = body[0]
+    else:
+        for elem in body:
+            if not elem.tail and elem.getnext() is not None:
+                elem.tail = "\n"
+
+    text = escape(body.text or "") + "".join(etree.tostring(elem, encoding="unicode") for elem in body)
     text = re.sub(r"</?c_q\d+>", "", text)  # remove <c_q10> like tags
     return text
 
