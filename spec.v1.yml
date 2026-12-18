@@ -374,8 +374,8 @@ paths:
           description: Bad request (missing/invalid refs)
   "/hadiths/random":
     get:
-      summary: Get a randomly selected hadith
-      description: ""
+      summary: Get a random hadith
+      description: Selects a hadith at random from Shamail, Riyad as-Salihin, Al-Adab al-Mufrad, and Nawawi's Forty.
       responses:
         "200":
           description: A randomly selected hadith
