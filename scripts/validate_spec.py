@@ -4,6 +4,7 @@
 Fails (exit 1) if any Flask route is missing from the spec, or vice versa.
 This prevents `spec.v1.yml` from drifting out of sync with the actual API.
 """
+
 from __future__ import annotations
 
 import re
@@ -31,23 +32,17 @@ def _normalize(route: str, param_re: re.Pattern[str]) -> str:
     the spec's `{collectionName}` are treated as equal.
     """
     if route.startswith(API_PREFIX):
-        route = route[len(API_PREFIX):] or "/"
+        route = route[len(API_PREFIX) :] or "/"
     return param_re.sub(PARAM_PLACEHOLDER, route)
 
 
 def flask_routes(path: Path) -> set[str]:
-    return {
-        _normalize(r, FLASK_PARAM_RE)
-        for r in ROUTE_RE.findall(path.read_text())
-    }
+    return {_normalize(r, FLASK_PARAM_RE) for r in ROUTE_RE.findall(path.read_text())}
 
 
 def spec_paths(path: Path) -> set[str]:
     spec = yaml.safe_load(path.read_text())
-    return {
-        _normalize(p, SPEC_PARAM_RE)
-        for p in spec.get("paths", {}).keys()
-    }
+    return {_normalize(p, SPEC_PARAM_RE) for p in spec.get("paths", {})}
 
 
 def main() -> int:
@@ -72,8 +67,7 @@ def main() -> int:
             print(f"  - {r}", file=sys.stderr)
 
     print(
-        "\nUpdate spec.v1.yml (or the route) so they match. "
-        "See https://sunnah.stoplight.io/docs/api/ for the published docs.",
+        "\nUpdate spec.v1.yml (or the route) so they match. See https://sunnah.stoplight.io/docs/api/ for the published docs.",
         file=sys.stderr,
     )
     return 1

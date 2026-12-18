@@ -30,8 +30,7 @@ def fix_html(text, remove_wrapper=False):
                 elem.tail = "\n"
 
     text = escape(body.text or "") + "".join(etree.tostring(elem, encoding="unicode") for elem in body)
-    text = re.sub(r"</?c_q\d+>", "", text)  # remove <c_q10> like tags
-    return text
+    return re.sub(r"</?c_q\d+>", "", text)  # remove <c_q10> like tags
 
 
 def standardize_terms(text):
@@ -54,9 +53,7 @@ def standardize_terms(text):
 
     text = re.sub(r"Allah\'s Messenger (?!\()", "Allah's Messenger (\ufdfa) ", text)
     text = re.sub(r"he Messenger of Allah (?!\()", "he Messenger of Allah (\ufdfa) ", text)
-    text = re.sub(r"he Prophet (?!\()", "he Prophet (\ufdfa) ", text)
-
-    return text
+    return re.sub(r"he Prophet (?!\()", "he Prophet (\ufdfa) ", text)
 
 
 def fix_hyperlinks(text):
@@ -66,7 +63,7 @@ def fix_hyperlinks(text):
     quran_links = re.findall(r"javascript:openquran\((.+?)\)", text)
     for link_match in quran_links:
         surah, begin, end = link_match.split(",")
-        text = text.replace("javascript:openquran({})".format(link_match), "https://quran.com/{}/{}-{}".format(int(surah) + 1, begin, end))
+        text = text.replace(f"javascript:openquran({link_match})", f"https://quran.com/{int(surah) + 1}/{begin}-{end}")
     return text
 
 
@@ -82,16 +79,14 @@ def cleanup_text(text):
     text = strip_shortcodes(text)
     text = fix_html(text)
     text = fix_hyperlinks(text)
-    text = text.strip()
-    return text
+    return text.strip()
 
 
 def cleanup_en_text(text):
     if not text:
         return text
     text = cleanup_text(text)
-    text = standardize_terms(text)
-    return text
+    return standardize_terms(text)
 
 
 def cleanup_chapter_title(text):
@@ -102,13 +97,11 @@ def cleanup_chapter_title(text):
     text = strip_shortcodes(text)
     text = fix_html(text, remove_wrapper=True)
     text = fix_hyperlinks(text)
-    text = text.strip()
-    return text
+    return text.strip()
 
 
 def cleanup_en_chapter_title(text):
     if not text:
         return text
     text = cleanup_chapter_title(text)
-    text = standardize_terms(text)
-    return text
+    return standardize_terms(text)

@@ -1,19 +1,13 @@
-from flask_sqlalchemy import SQLAlchemy
-from main import app
-from text_transform import cleanup_text, cleanup_en_text, cleanup_chapter_title, cleanup_en_chapter_title
 import json
+from typing import ClassVar
 
+from flask_sqlalchemy import SQLAlchemy
+
+from app_setup import app
+from text_transform import cleanup_chapter_title, cleanup_en_chapter_title, cleanup_en_text, cleanup_text
 
 db = SQLAlchemy(app)
 db.reflect()
-
-
-def is_number(s):
-    try:
-        int(s)
-        return True
-    except ValueError:
-        return False
 
 
 class HadithCollection(db.Model):
@@ -36,7 +30,7 @@ class HadithCollection(db.Model):
 class Book(db.Model):
     __tablename__ = "BookData"
 
-    id_number_map = {-1: "introduction", -35: "35b"}
+    id_number_map: ClassVar[dict[int, str]] = {-1: "introduction", -35: "35b"}
 
     @staticmethod
     def get_number_from_id(book_id):
@@ -46,14 +40,11 @@ class Book(db.Model):
 
     @staticmethod
     def get_id_from_number(book_number):
-        number_id_map = {v: k for k, v in Book.id_number_map.items()}
-
-        if is_number(book_number):
-            book_id = int(book_number)
-        else:
-            book_id = number_id_map.get(book_number)
-
-        return str(book_id)
+        try:
+            return str(int(book_number))
+        except ValueError:
+            number_id_map = {v: k for k, v in Book.id_number_map.items()}
+            return str(number_id_map.get(book_number))
 
     def serialize(self):
         bookNumber = Book.get_number_from_id(self.ourBookID)
@@ -95,12 +86,12 @@ class Chapter(db.Model):
 
 class CollectionGrades(db.Model):
     __table__ = HadithCollection.__table__
-    __mapper_args__ = {"include_properties": ["collectionID", "englishgrade1", "arabicgrade1"]}
+    __mapper_args__: ClassVar[dict[str, list[str]]] = {"include_properties": ["collectionID", "englishgrade1", "arabicgrade1"]}
 
 
 class Hadith(db.Model):
     __tablename__ = "HadithTable"
-    __mapper_args__ = {"exclude_properties": ["ourHadithNumber", "last_updated", "xrefs"]}
+    __mapper_args__: ClassVar[dict[str, list[str]]] = {"exclude_properties": ["ourHadithNumber", "last_updated", "xrefs"]}
 
     rel_collection = db.relationship(
         CollectionGrades,
@@ -118,7 +109,7 @@ class Hadith(db.Model):
         # Otherwise build same data structure from individual string fields
         try:
             vals = json.loads(grade_val)
-            return [dict((k, x[k]) for k in ("graded_by", "grade")) for x in vals]
+            return [{k: x[k] for k in ("graded_by", "grade")} for x in vals]
         except ValueError:
             return [{"graded_by": getattr(self.rel_collection, field_name), "grade": grade_val}]
 
