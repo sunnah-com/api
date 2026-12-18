@@ -51,18 +51,18 @@ Visit https://sunnah.stoplight.io/docs/api/ for full API documentation.
 
 ## Linting and Formatting
 
-`flake8` and `black` are used for code linting and formatting respectively. Before submitting pull requests, make sure black and flake8 is run against the code. Follow the instructions below for using `black` and `flake8`:
+Install the development dependencies in your virtual environment.
+Run both Ruff checks before you submit a pull request.
 
 ```sh
-# goto repository root directory
-# make sure the virtual environment is activated
-black .
-flake8 .
-# fix any linting issues
-# Then you are ready to submit your PR
+python -m pip install -r requirements-dev.txt
+ruff check .
+ruff format --check .
 ```
 
-To add more rules for linting and formatting, make changes to `.flake8` and `pyproject.toml` accordingly.
+Run `ruff check --fix .` to apply safe lint fixes.
+Run `ruff format .` to format the code.
+Configure Ruff in `pyproject.toml`.
 
 # Guidelines for Sending a Pull Request
 
