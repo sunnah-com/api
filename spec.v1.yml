@@ -178,7 +178,7 @@ paths:
             type: string
         - in: path
           name: chapterId
-          description: Number of the book
+          description: ID of the chapter
           required: true
           schema:
             type: number
@@ -374,8 +374,8 @@ paths:
           description: Bad request (missing/invalid refs)
   "/hadiths/random":
     get:
-      summary: Get a randomly selected hadith
-      description: ""
+      summary: Get a random hadith
+      description: Selects a hadith at random from Shamail, Riyad as-Salihin, Al-Adab al-Mufrad, and Nawawi's Forty.
       responses:
         "200":
           description: A randomly selected hadith

@@ -376,10 +376,14 @@ def api_hadiths_by_refs():
 
 
 @app.route("/v1/hadiths/random", methods=["GET"])
-@single_resource
 def api_hadiths_random():
-    # TODO Make this configurable instead of hardcoding
-    return Hadith.query.filter_by(collection="riyadussalihin").order_by(func.rand())
+    nawawi_collection, nawawi_book = COLLECTION_ALIASES["nawawi40"]
+    pool = or_(
+        Hadith.collection.in_(("shamail", "riyadussalihin", "adab")),
+        and_(Hadith.collection == nawawi_collection, Hadith.bookNumber == nawawi_book),
+    )
+    hadith = Hadith.query.filter(pool).order_by(func.rand()).first_or_404()
+    return jsonify(hadith.serialize(collection="nawawi40" if hadith.collection == nawawi_collection else None))
 
 
 if __name__ == "__main__":
