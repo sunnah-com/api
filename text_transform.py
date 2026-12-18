@@ -1,53 +1,35 @@
 import re
-import xml.sax.saxutils
+from xml.sax.saxutils import escape
 
-import lxml
-import lxml.html
-
-
-def _has_text(elem):
-    """Return whether an element holds any visible text of its own or below it."""
-    if elem.text and elem.text.strip():
-        return True
-    return any(_has_text(child) for child in elem if isinstance(child.tag, str))
+from lxml import etree, html
 
 
 def fix_html(text, remove_wrapper=False):
-    """Fix invalid html, remove unnecessary attribs, tags and whitespace"""
-    text = text.strip()
-    text = text.replace("\r", "")  # remove \r as lxml escapes it
+    """Clean an HTML fragment and optionally unwrap a single paragraph."""
+    text = text.strip().replace("\r", "")
     if not text:
         return ""
-    doc = lxml.html.document_fromstring(text)
+    # Keep the API's paragraph format across libxml2 versions.
+    if not text.startswith("<"):
+        text = "<p>" + text
 
-    anchors = doc.body.findall(".//a")
-    for anchor in anchors:
+    body = html.fragment_fromstring(text, create_parent="div")
+    for anchor in body.findall(".//a"):
         anchor.attrib.pop("id", None)
         anchor.attrib.pop("name", None)
 
-    children = []
-    for elem in doc.body:
-        # Keep an element unless it is genuinely empty. Testing `elem.text` alone
-        # dropped every element whose content starts with a child tag: a paragraph
-        # such as <p><i>...</i> text</p> has no text of its own, and a <div> or
-        # <ul> wrapper has none either, so their whole content was lost. The test
-        # is recursive so that a wrapper holding only empty tags still counts as
-        # empty, and a comment node is not content.
-        if _has_text(elem):
-            children.append(lxml.etree.tostring(elem, encoding="unicode"))
-        elif elem.tail and elem.tail.strip():
-            # The element renders nothing, but the text after it is content of its
-            # own: <p></p> tail keeps its tail the same way <p>a</p> tail does.
-            children.append(xml.sax.saxutils.escape(elem.tail))
-    if not children:
-        # A field with no markup at all is text, not an empty document: lxml puts it in
-        # body as a text node, and dropping it blanked every plain-text field.
-        return "" if len(doc.body) else text
-    text = "\n".join(children)
-    if remove_wrapper:
-        # The wrapper can carry attributes, e.g. <p class="...">.
-        text = re.sub(r"^<p(?:\s[^>]*)?>", "", text)
-        text = re.sub(r"</p>$", "", text)
+    for elem in list(body):
+        if not isinstance(elem.tag, str) or not any(part.strip() for part in elem.itertext()):
+            elem.drop_tree()  # Keep the text that follows the element.
+
+    if remove_wrapper and len(body) == 1 and body[0].tag == "p" and not body.text and not body[0].tail:
+        body = body[0]
+    else:
+        for elem in body[:-1]:
+            if not elem.tail:
+                elem.tail = "\n"
+
+    text = escape(body.text or "") + "".join(etree.tostring(elem, encoding="unicode") for elem in body)
     text = re.sub(r"</?c_q\d+>", "", text)  # remove <c_q10> like tags
     return text
 
