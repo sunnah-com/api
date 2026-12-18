@@ -1,6 +1,7 @@
 import functools
 from flask import Flask, jsonify, request, abort
 from sqlalchemy import and_, func, or_
+from sqlalchemy.orm import joinedload
 from werkzeug.exceptions import HTTPException
 
 app = Flask(__name__)
@@ -56,6 +57,11 @@ def resolve_book_collection(name, book_id):
         abort(404)
 
     return collection
+
+
+def hadith_query():
+    grades = joinedload(Hadith.rel_collection).load_only(HadithCollection.englishgrade1, HadithCollection.arabicgrade1)
+    return Hadith.query.options(grades)
 
 
 def ref_condition(collection, hadith_number):
@@ -189,7 +195,7 @@ def api_collection_book(name, bookNumber):
 @paginate_results
 def api_collection_book_hadiths(collection_name, bookNumber):
     collection = resolve_book_collection(collection_name, bookNumber)
-    query = Hadith.query.filter_by(collection=collection, bookNumber=bookNumber).order_by(Hadith.englishURN)
+    query = hadith_query().filter_by(collection=collection, bookNumber=bookNumber).order_by(Hadith.englishURN)
     return query, serialize_as(collection_name)
 
 
@@ -198,7 +204,7 @@ def api_collection_book_hadiths(collection_name, bookNumber):
 def api_collection_hadith(collection_name, hadithNumber):
     collection, book_number = resolve_collection(collection_name)
     # `forty` numbers each of its books from 1, so order to keep the pick stable
-    query = Hadith.query.filter_by(collection=collection, hadithNumber=hadithNumber).order_by(Hadith.englishURN)
+    query = hadith_query().filter_by(collection=collection, hadithNumber=hadithNumber).order_by(Hadith.englishURN)
 
     if book_number is not None:
         query = query.filter_by(bookNumber=book_number)
@@ -225,7 +231,7 @@ def api_collection_book_chapter(collection_name, bookNumber, chapterId):
 @app.route("/v1/hadiths", methods=["GET"])
 @paginate_results
 def api_hadiths():
-    query = Hadith.query
+    query = hadith_query()
 
     # Apply filters based on query parameters
     collection = request.args.get("collection")
@@ -254,7 +260,8 @@ def api_hadiths():
 @app.route("/v1/hadiths/<int:urn>", methods=["GET"])
 @single_resource
 def api_hadith(urn):
-    return Hadith.query.filter(or_(Hadith.arabicURN == urn, Hadith.englishURN == urn))
+    return hadith_query().filter(or_(Hadith.arabicURN == urn, Hadith.englishURN == urn))
+
 
 @app.route("/v1/hadiths/urns", methods=["GET"])
 def api_hadiths_by_urns():
@@ -295,12 +302,7 @@ def api_hadiths_by_urns():
     if len(urns) > MAX_URNS:
         abort(400, f"Too many URNs (max {MAX_URNS}).")
 
-    results = (
-        Hadith.query.filter(
-            or_(Hadith.englishURN.in_(urns), Hadith.arabicURN.in_(urns))
-        )
-        .all()
-    )
+    results = hadith_query().filter(or_(Hadith.englishURN.in_(urns), Hadith.arabicURN.in_(urns))).all()
 
     by_eng = {h.englishURN: h for h in results}
     by_ar = {h.arabicURN: h for h in results}
@@ -361,7 +363,7 @@ def api_hadiths_by_refs():
     if len(refs) > MAX_REFS:
         abort(400, f"Too many refs (max {MAX_REFS}).")
 
-    results = Hadith.query.filter(or_(*[ref_condition(c, n) for c, n in refs])).order_by(Hadith.englishURN).all()
+    results = hadith_query().filter(or_(*[ref_condition(c, n) for c, n in refs])).order_by(Hadith.englishURN).all()
 
     data = []
     missing = []
@@ -382,7 +384,7 @@ def api_hadiths_random():
         Hadith.collection.in_(("shamail", "riyadussalihin", "adab")),
         and_(Hadith.collection == nawawi_collection, Hadith.bookNumber == nawawi_book),
     )
-    hadith = Hadith.query.filter(pool).order_by(func.rand()).first_or_404()
+    hadith = hadith_query().filter(pool).order_by(func.rand()).first_or_404()
     return jsonify(hadith.serialize(collection="nawawi40" if hadith.collection == nawawi_collection else None))
 
 

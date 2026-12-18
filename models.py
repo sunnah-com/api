@@ -96,9 +96,7 @@ class Chapter(db.Model):
 class Hadith(db.Model):
     __tablename__ = "HadithTable"
 
-    rel_collection = db.relationship(
-        "HadithCollection", primaryjoin="Hadith.collection == HadithCollection.name", foreign_keys="Hadith.collection", lazy="joined"
-    )
+    rel_collection = db.relationship("HadithCollection", primaryjoin="Hadith.collection == HadithCollection.name", foreign_keys="Hadith.collection")
 
     def get_grade(self, field_name):
         grade_val = getattr(self, field_name)
