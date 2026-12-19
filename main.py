@@ -18,11 +18,13 @@ COLLECTION_ALIASES = {
 
 def resolve_collection(name):
     """Return the collection and book that store the hadiths of `name`."""
+    name = name.lower()
     return COLLECTION_ALIASES.get(name, (name, None))
 
 
 def serialize_as(name):
-    """Echo the requested name so an alias response never reports `forty`."""
+    """Use the public alias in place of the stored collection name."""
+    name = (name or "").lower()
     return {"collection": name} if name in COLLECTION_ALIASES else {}
 
 
@@ -159,6 +161,7 @@ def api_collections():
 
 @app.route("/v1/collections/<string:name>", methods=["GET"])
 def api_collection(name):
+    name = name.lower()
     row = HadithCollection.query.filter_by(name=name).first()
     result = row.serialize() if row is not None else alias_collection(name) if name in COLLECTION_ALIASES else None
 
@@ -336,7 +339,8 @@ def api_hadiths_random():
         Hadith.collection.in_(("shamail", "riyadussalihin", "adab")),
         and_(Hadith.collection == nawawi_collection, Hadith.bookNumber == nawawi_book),
     )
-    hadith = Hadith.query.filter(pool).order_by(func.rand()).first_or_404()
+    choice = Hadith.query.with_entities(Hadith.arabicURN).filter(pool).order_by(func.rand()).limit(1).subquery()
+    hadith = Hadith.query.join(choice, Hadith.arabicURN == choice.c.arabicURN).first_or_404()
     return jsonify(hadith.serialize(collection="nawawi40" if hadith.collection == nawawi_collection else None))
 
 
