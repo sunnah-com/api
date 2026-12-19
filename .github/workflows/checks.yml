@@ -1,4 +1,4 @@
-name: Ruff
+name: Python checks
 
 on:
   pull_request:
@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  ruff:
-    name: Ruff lint and format
+  checks:
+    name: Ruff and pytest
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,3 +20,4 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt
       - run: ruff check --output-format=github .
       - run: ruff format --check .
+      - run: pytest

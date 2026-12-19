@@ -49,15 +49,17 @@ docker compose -f docker-compose.prod.yml up -d --build
 
 Visit https://sunnah.stoplight.io/docs/api/ for full API documentation.
 
-## Linting and Formatting
+## Development checks
 
 Install the development dependencies in your virtual environment.
-Run both Ruff checks before you submit a pull request.
+Run Ruff and pytest before you submit a pull request.
+The tests use in-memory SQLite databases.
 
 ```sh
 python -m pip install -r requirements-dev.txt
 ruff check .
 ruff format --check .
+pytest
 ```
 
 Run `ruff check --fix .` to apply safe lint fixes.
