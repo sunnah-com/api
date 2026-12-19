@@ -244,7 +244,9 @@ paths:
             type: string
         - in: path
           name: hadithNumber
-          description: Number of the hadith
+          description: >-
+            The API checks for an exact number first.
+            If none matches, it checks each comma- or dash-separated part of a combined number such as "6924, 6925".
           required: true
           schema:
             type: string
@@ -287,7 +289,9 @@ paths:
             format: float
         - in: query
           name: hadithNumber
-          description: Hadith number
+          description: >-
+            The API checks comma- or dash-separated parts of combined numbers only if no exact number matches the other filters.
+            Set collection to limit the exact match and the fallback to one collection.
           schema:
             type: string
         - $ref: "#/components/parameters/limit"

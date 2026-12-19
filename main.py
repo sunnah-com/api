@@ -6,6 +6,7 @@ from sqlalchemy import and_, func, or_
 from werkzeug.exceptions import HTTPException
 
 from app_setup import app
+from hadith_number import HadithNumberQuery
 from models import Book, Chapter, Hadith, HadithCollection
 
 # sunnah.com publishes these as standalone collections, but their hadiths are
@@ -235,12 +236,12 @@ def api_collection_book_hadiths(collection_name, bookNumber):
 def api_collection_hadith(collection_name, hadithNumber):
     collection, book_number = resolve_collection(collection_name)
     # `forty` numbers each of its books from 1, so order to keep the pick stable
-    query = Hadith.query.filter_by(collection=collection, hadithNumber=hadithNumber).order_by(Hadith.englishURN)
+    query = Hadith.query.filter_by(collection=collection).order_by(Hadith.englishURN)
 
     if book_number is not None:
         query = query.filter_by(bookNumber=book_number)
 
-    return query, serialize_as(collection_name)
+    return HadithNumberQuery(query, Hadith, hadithNumber), serialize_as(collection_name)
 
 
 @app.route("/v1/collections/<string:collection_name>/books/<string:bookNumber>/chapters", methods=["GET"])
@@ -286,12 +287,12 @@ def api_hadiths():
             abort(400, f"Invalid 'chapterId' query parameter: '{_truncate_param(chapter_id)}' is not a finite number.")
         query = query.filter_by(babID=parsed_chapter_id)
 
+    query = query.order_by(Hadith.englishURN)
     hadith_number = request.args.get("hadithNumber")
     if hadith_number:
-        query = query.filter_by(hadithNumber=hadith_number)
+        query = HadithNumberQuery(query, Hadith, hadith_number)
 
-    # Order by URN for consistent results
-    return query.order_by(Hadith.englishURN), serialize_as(collection)
+    return query, serialize_as(collection)
 
 
 @app.route("/v1/hadiths/<int:urn>", methods=["GET"])
