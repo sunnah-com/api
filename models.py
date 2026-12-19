@@ -20,7 +20,7 @@ class HadithCollection(db.Model):
             "hasChapters": self.haschapters,
             "collection": [
                 {"lang": "en", "title": self.englishTitle, "shortIntro": self.shortintro},
-                {"lang": "ar", "title": self.arabicTitle, "shortIntro": self.shortIntroArabic if hasattr(self, "shortIntroArabic") else self.shortintro},
+                {"lang": "ar", "title": self.arabicTitle, "shortIntro": getattr(self, "shortIntroArabic", None) or ""},
             ],
             "totalHadith": self.totalhadith,
             "totalAvailableHadith": self.numhadith,
@@ -30,7 +30,7 @@ class HadithCollection(db.Model):
 class Book(db.Model):
     __tablename__ = "BookData"
 
-    id_number_map: ClassVar[dict[int, str]] = {-1: "introduction", -35: "35b"}
+    id_number_map: ClassVar[dict[int, str]] = {-1: "introduction", -8: "8b", -35: "35b"}
 
     @staticmethod
     def get_number_from_id(book_id):
