@@ -41,6 +41,7 @@ class TestApi(unittest.TestCase):
         app = Flask(__name__)
         app.config.update(
             TESTING=True,
+            DEBUG=False,
             AWS_SECRET="test",
             SQLALCHEMY_DATABASE_URI="sqlite://",
             SQLALCHEMY_ENGINE_OPTIONS={"creator": lambda: cls.db},
@@ -69,6 +70,44 @@ class TestApi(unittest.TestCase):
 
     def add_nawawi(self):
         self.db.execute("INSERT INTO HadithTable (englishURN, collection, bookNumber, hadithNumber) VALUES (1400010, 'forty', '1', '1')")
+
+    def test_secret_errors(self):
+        for headers, details in (({}, "Missing 'x-aws-secret' header."), ({"x-aws-secret": "wrong"}, "Invalid 'x-aws-secret' header value.")):
+            with self.subTest(headers=headers):
+                response = self.client.get("/v1/hadiths?limit=bad", headers=headers)
+                self.assertEqual(response.status_code, 401)
+                self.assertEqual(response.json, {"error": {"code": 401, "details": details}})
+
+    def test_invalid_pagination(self):
+        for path in ("collections", "hadiths"):
+            for param, value in (("limit", "bad"), ("page", ""), ("limit", "0"), ("page", "-1"), ("page", str(10**18))):
+                with self.subTest(path=path, param=param, value=value):
+                    error = self.get(f"{path}?{param}={value}", 400)["error"]
+                    self.assertEqual(error["code"], 400)
+                    self.assertIn(f"'{param}'", error["details"])
+
+    def test_pagination_bounds(self):
+        for path in ("collections", "hadiths"):
+            with self.subTest(path=path):
+                self.assertEqual(self.get(path)["limit"], 50)
+                self.assertEqual(self.get(path + "?limit=101")["limit"], 100)
+                page = self.get(path + "?limit=1&page=2")
+                self.assertEqual((len(page["data"]), page["previous"], page["next"]), (1, 1, None))
+                self.get(path + "?limit=1&page=3", 404)
+
+    def test_chapter_id_filter(self):
+        for value in ("", "bad", "nan", "-inf", "1e400"):
+            with self.subTest(value=value):
+                error = self.get(f"hadiths?chapterId={value}", 400)["error"]
+                self.assertEqual(error["code"], 400)
+                self.assertIn("'chapterId'", error["details"])
+
+        self.db.execute("UPDATE HadithTable SET babID = 1.5 WHERE englishURN = 10")
+        self.assertEqual(self.get("hadiths?chapterId=1.5")["data"], [self.get("hadiths/10")])
+
+    def test_long_invalid_parameter(self):
+        error = self.get("hadiths?limit=" + "x" * 100, 400)["error"]
+        self.assertIn("'" + "x" * 50 + "...'", error["details"])
 
     def test_shamail_book_number_round_trip(self):
         self.db.execute("""

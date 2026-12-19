@@ -1,4 +1,5 @@
 import functools
+import math
 
 from flask import abort, jsonify, request
 from sqlalchemy import and_, func, or_
@@ -79,8 +80,14 @@ def ref_match(results, collection, hadith_number):
 
 @app.before_request
 def verify_secret():
-    if not app.debug and request.headers.get("x-aws-secret") != app.config["AWS_SECRET"]:
-        abort(401)
+    if app.debug:
+        return
+
+    secret = request.headers.get("x-aws-secret")
+    if secret is None:
+        abort(401, "Missing 'x-aws-secret' header.")
+    if secret != app.config["AWS_SECRET"]:
+        abort(401, "Invalid 'x-aws-secret' header value.")
 
 
 @app.errorhandler(HTTPException)
@@ -88,6 +95,37 @@ def jsonify_http_error(error):
     response = {"error": {"details": error.description, "code": error.code}}
 
     return jsonify(response), error.code
+
+
+MAX_PARAM_ECHO_LEN = 50
+MAX_OFFSET = 2**63 - 1
+
+
+def _truncate_param(value):
+    if len(value) > MAX_PARAM_ECHO_LEN:
+        return value[:MAX_PARAM_ECHO_LEN] + "..."
+    return value
+
+
+def positive_int_param(name, default):
+    raw = request.args.get(name)
+    if raw is None:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        abort(400, f"Invalid '{name}' query parameter: '{_truncate_param(raw)}' is not an integer.")
+    if value < 1:
+        abort(400, f"Invalid '{name}' query parameter: must be >= 1.")
+    return value
+
+
+def pagination_params():
+    limit = min(positive_int_param("limit", 50), 100)
+    page = positive_int_param("page", 1)
+    if (page - 1) * limit > MAX_OFFSET:
+        abort(400, "Invalid 'page' query parameter: offset exceeds the database limit.")
+    return limit, page
 
 
 def unpack_query(result):
@@ -98,11 +136,9 @@ def unpack_query(result):
 def paginate_results(f):
     @functools.wraps(f)
     def decorated_function(*args, **kwargs):
-        limit = int(request.args.get("limit", 50))
-        page = int(request.args.get("page", 1))
-
+        limit, page = pagination_params()
         query, opts = unpack_query(f(*args, **kwargs))
-        queryset = query.paginate(page=page, per_page=limit, max_per_page=100)
+        queryset = query.paginate(page=page, per_page=limit)
         result = {
             "data": [x.serialize(**opts) for x in queryset.items],
             "total": queryset.total,
@@ -125,14 +161,12 @@ def single_resource(f):
     return decorated_function
 
 
-def paginate_items(items):
+def paginate_items(items, limit, page):
     """Paginate a serialized list the way `paginate_results` paginates a query."""
-    limit = min(int(request.args.get("limit", 50)), 100)
-    page = int(request.args.get("page", 1))
     start = (page - 1) * limit
     window = items[start:][:limit]
 
-    if limit < 1 or page < 1 or (not window and page != 1):
+    if not window and page != 1:
         abort(404)
 
     return jsonify(
@@ -153,10 +187,11 @@ def home():
 
 @app.route("/v1/collections", methods=["GET"])
 def api_collections():
+    limit, page = pagination_params()
     items = [x.serialize() for x in HadithCollection.query.order_by(HadithCollection.collectionID)]
     stored = {x["name"] for x in items}
     aliases = [alias_collection(name) for name in COLLECTION_ALIASES if name not in stored]
-    return paginate_items(items + [x for x in aliases if x is not None])
+    return paginate_items(items + [x for x in aliases if x is not None], limit, page)
 
 
 @app.route("/v1/collections/<string:name>", methods=["GET"])
@@ -242,8 +277,14 @@ def api_hadiths():
         query = query.filter_by(bookNumber=book_number)
 
     chapter_id = request.args.get("chapterId")
-    if chapter_id:
-        query = query.filter_by(babID=float(chapter_id))
+    if chapter_id is not None:
+        try:
+            parsed_chapter_id = float(chapter_id)
+        except ValueError:
+            abort(400, f"Invalid 'chapterId' query parameter: '{_truncate_param(chapter_id)}' is not a number.")
+        if not math.isfinite(parsed_chapter_id):
+            abort(400, f"Invalid 'chapterId' query parameter: '{_truncate_param(chapter_id)}' is not a finite number.")
+        query = query.filter_by(babID=parsed_chapter_id)
 
     hadith_number = request.args.get("hadithNumber")
     if hadith_number:
