@@ -1,6 +1,12 @@
 import unittest
+from unittest.mock import patch
 
-from hadith_number import matches_hadith_number
+from flask import Flask
+from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import event
+from werkzeug.exceptions import NotFound
+
+from hadith_number import HadithNumberQuery, matches_hadith_number
 
 
 class TestMatchesHadithNumber(unittest.TestCase):
@@ -24,6 +30,7 @@ class TestMatchesHadithNumber(unittest.TestCase):
             self.assertTrue(matches_hadith_number("1, 2-3", number))
             self.assertTrue(matches_hadith_number("1-2, 3", number))
         self.assertTrue(matches_hadith_number("7000-7001, 7002", "7000-7001"))
+        self.assertTrue(matches_hadith_number("1, 2-3", "1, 2"))
 
     def test_exact_number(self):
         self.assertTrue(matches_hadith_number("6924", "6924"))
@@ -34,24 +41,11 @@ class TestMatchesHadithNumber(unittest.TestCase):
         self.assertFalse(matches_hadith_number("16924", "6924"))
 
 
-try:
-    from flask import Flask
-    from flask_sqlalchemy import SQLAlchemy
-    from sqlalchemy import event
-    from werkzeug.exceptions import NotFound
-except ImportError:  # pragma: no cover
-    Flask = None
-
-
-@unittest.skipIf(Flask is None, "Flask-SQLAlchemy is not installed")
 class TestHadithNumberQuery(unittest.TestCase):
-    """Exact matches take precedence and cost no extra query; combined numbers are a fallback."""
+    """Exact matches take precedence and cost no extra query."""
 
     @classmethod
     def setUpClass(cls):
-        from hadith_number import HadithNumberQuery
-
-        cls.HadithNumberQuery = HadithNumberQuery
         cls.app = Flask(__name__)
         cls.app.config.update(SQLALCHEMY_DATABASE_URI="sqlite://", SQLALCHEMY_TRACK_MODIFICATIONS=False)
         cls.db = db = SQLAlchemy(cls.app)
@@ -72,8 +66,9 @@ class TestHadithNumberQuery(unittest.TestCase):
             (3, "bukhari", "7000-7001"),
             (4, "bukhari", "1%"),
             (5, "bukhari", "10"),
-            (7, "bukhari", "9001, 9002-9003"),
             (6, "muslim", "6924"),
+            (7, "bukhari", "9001, 9002-9003"),
+            (8, "bukhari", "8000"),
         ]
         rows += [(10 + i, "bukhari", "8000, 8001") for i in range(3)]
         db.session.add_all([Hadith(arabicURN=urn, englishURN=urn, collection=c, hadithNumber=n) for urn, c, n in rows])
@@ -85,7 +80,7 @@ class TestHadithNumberQuery(unittest.TestCase):
 
     def lookup(self, number, collection="bukhari"):
         query = self.Hadith.query.filter_by(collection=collection).order_by(self.Hadith.englishURN)
-        return self.HadithNumberQuery(query, self.Hadith, number)
+        return HadithNumberQuery(query, self.Hadith, number)
 
     def count_queries(self, fn):
         result, statements = self.record_queries(fn)
@@ -110,14 +105,13 @@ class TestHadithNumberQuery(unittest.TestCase):
         self.assertEqual(queries, 1)
 
     def test_exact_hit_paginates_without_extra_queries(self):
-        # one query for the page and one for the total, as for any paginated route
-        page, queries = self.count_queries(lambda: self.lookup("6925").order_by(self.Hadith.englishURN).paginate(page=1, per_page=50))
+        page, queries = self.count_queries(lambda: self.lookup("6925").paginate(page=1, per_page=50))
         self.assertEqual([h.arabicURN for h in page.items], [2])
         self.assertEqual(queries, 2)
 
     def test_exact_takes_precedence_over_combined(self):
-        page = self.lookup("6925").paginate(page=1, per_page=50)
-        self.assertEqual([h.arabicURN for h in page.items], [2])
+        page = HadithNumberQuery(self.Hadith.query, self.Hadith, "6924").paginate(page=1, per_page=50)
+        self.assertEqual([h.arabicURN for h in page.items], [6])
 
     def test_falls_back_to_combined_number(self):
         self.assertEqual(self.lookup("6924").first_or_404().arabicURN, 1)
@@ -127,8 +121,8 @@ class TestHadithNumberQuery(unittest.TestCase):
         self.assertEqual(self.lookup("9002").first_or_404().arabicURN, 7)
 
     def test_fallback_scan_is_unordered(self):
-        query = self.lookup("6924").order_by(self.Hadith.englishURN)
-        row, statements = self.record_queries(lambda: query.first_or_404())
+        query = self.lookup("6924")
+        row, statements = self.record_queries(query.first_or_404)
         self.assertEqual(row.arabicURN, 1)
         exact, candidates, result = statements
         self.assertIn("ORDER BY", exact)
@@ -136,14 +130,9 @@ class TestHadithNumberQuery(unittest.TestCase):
         self.assertIn("ORDER BY", result)
 
     def test_out_of_range_probe_is_unordered(self):
-        query = self.lookup("6925").order_by(self.Hadith.englishURN)
-
         def paginate():
-            try:
-                query.paginate(page=2, per_page=2)
-            except NotFound:
-                return
-            self.fail("expected NotFound")
+            with self.assertRaises(NotFound):
+                self.lookup("6925").paginate(page=2, per_page=2)
 
         _, statements = self.record_queries(paginate)
         self.assertNotIn("ORDER BY", statements[-1])
@@ -169,8 +158,20 @@ class TestHadithNumberQuery(unittest.TestCase):
         with self.assertRaises(NotFound):
             self.lookup("6925").paginate(page=2, per_page=2)
         with self.assertRaises(NotFound):
+            self.lookup("8000").paginate(page=2, per_page=2)
+        with self.assertRaises(NotFound):
             self.lookup("8001").paginate(page=3, per_page=2)
 
     def test_no_match_is_empty(self):
-        page = self.lookup("9999").paginate(page=1, per_page=50)
+        page, queries = self.count_queries(lambda: self.lookup("9999").paginate(page=1, per_page=50))
         self.assertEqual((page.items, page.total), ([], 0))
+        self.assertEqual(queries, 3)
+        with self.assertRaises(NotFound):
+            self.lookup("9999").paginate(page=2, per_page=50)
+
+    def test_miss_skips_standalone_numbers(self):
+        with patch("hadith_number.matches_hadith_number", wraps=matches_hadith_number) as match, self.assertRaises(NotFound):
+            self.lookup("0").first_or_404()
+        candidates = [call.args[0] for call in match.call_args_list]
+        self.assertIn("7000-7001", candidates)
+        self.assertNotIn("10", candidates)

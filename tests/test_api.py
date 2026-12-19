@@ -133,6 +133,27 @@ class TestApi(unittest.TestCase):
             with patch.object(self.collection, "shortIntroArabic", intro, create=True):
                 check(intro or "")
 
+    def test_combined_hadith_number(self):
+        self.db.execute("INSERT INTO HadithTable (englishURN, collection, bookNumber, hadithNumber) VALUES (65140, 'bukhari', '88', '6924, 6925')")
+        combined = self.get("collections/bukhari/hadiths/6924,%206925")
+        for number in ("6924", "6925"):
+            with self.subTest(number=number):
+                self.assertEqual(self.get(f"collections/bukhari/hadiths/{number}"), combined)
+                self.assertEqual(self.get(f"hadiths?collection=bukhari&bookNumber=88&hadithNumber={number}")["data"], [combined])
+        self.assertEqual(self.get("hadiths?collection=bukhari&bookNumber=1&hadithNumber=6924")["total"], 0)
+
+    def test_combined_hadith_suffixes(self):
+        self.db.execute("""
+            INSERT INTO HadithTable (englishURN, collection, hadithNumber) VALUES
+                (212420, 'muslim', '596 b-c'), (219240, 'muslim', '884 b, c'), (630500, 'tirmidhi', '2824, 2824b')
+        """)
+        with self.subTest("bare suffix"):
+            self.get("collections/muslim/hadiths/c", 404)
+        with self.subTest("bare suffix filter"):
+            self.assertEqual(self.get("hadiths?hadithNumber=c")["total"], 0)
+        self.assertEqual(self.get("collections/muslim/hadiths/596%20b")["hadithNumber"], "596 b-c")
+        self.assertEqual(self.get("collections/tirmidhi/hadiths/2824B")["hadithNumber"], "2824, 2824b")
+
     def test_mixed_case_references(self):
         self.add_nawawi()
         batch = self.get("hadiths/refs?refs=Bukhari:1,bukhari:1,Qudsi40:1,Unknown:1")

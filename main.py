@@ -79,11 +79,6 @@ def ref_match(results, collection, hadith_number):
     return None
 
 
-def filter_hadith_number(query, hadith_number):
-    """Match `hadith_number` exactly, else as one part of a combined number like "6924, 6925"."""
-    return HadithNumberQuery(query, Hadith, hadith_number)
-
-
 @app.before_request
 def verify_secret():
     if app.debug:
@@ -246,7 +241,7 @@ def api_collection_hadith(collection_name, hadithNumber):
     if book_number is not None:
         query = query.filter_by(bookNumber=book_number)
 
-    return filter_hadith_number(query, hadithNumber), serialize_as(collection_name)
+    return HadithNumberQuery(query, Hadith, hadithNumber), serialize_as(collection_name)
 
 
 @app.route("/v1/collections/<string:collection_name>/books/<string:bookNumber>/chapters", methods=["GET"])
@@ -292,12 +287,12 @@ def api_hadiths():
             abort(400, f"Invalid 'chapterId' query parameter: '{_truncate_param(chapter_id)}' is not a finite number.")
         query = query.filter_by(babID=parsed_chapter_id)
 
+    query = query.order_by(Hadith.englishURN)
     hadith_number = request.args.get("hadithNumber")
     if hadith_number:
-        query = filter_hadith_number(query, hadith_number)
+        query = HadithNumberQuery(query, Hadith, hadith_number)
 
-    # Order by URN for consistent results
-    return query.order_by(Hadith.englishURN), serialize_as(collection)
+    return query, serialize_as(collection)
 
 
 @app.route("/v1/hadiths/<int:urn>", methods=["GET"])
