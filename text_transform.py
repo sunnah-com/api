@@ -62,7 +62,7 @@ def fix_hyperlinks(text):
 
     quran_links = re.findall(r"javascript:openquran\((.+?)\)", text)
     for link_match in quran_links:
-        surah, begin, end = link_match.split(",")
+        surah, begin, end = (part.strip() for part in link_match.split(","))
         text = text.replace(f"javascript:openquran({link_match})", f"https://quran.com/{int(surah) + 1}/{begin}-{end}")
     return text
 

@@ -1,6 +1,6 @@
 import pytest
 
-from text_transform import cleanup_chapter_title, cleanup_en_chapter_title, cleanup_en_text, cleanup_text, fix_html
+from text_transform import cleanup_chapter_title, cleanup_en_chapter_title, cleanup_en_text, cleanup_text, fix_html, fix_hyperlinks
 
 
 @pytest.mark.parametrize("cleanup", [cleanup_text, cleanup_en_text, cleanup_chapter_title, cleanup_en_chapter_title])
@@ -104,3 +104,8 @@ def test_plain_text_uses_body_and_title_formats():
 @pytest.mark.parametrize("text", ["a & b", "a &amp; b"])
 def test_fix_html_escapes_ampersands_once(text):
     assert fix_html(text) == "<p>a &amp; b</p>"
+
+
+def test_fix_hyperlinks_strips_spaces_around_openquran_args():
+    html_link = '<a href="javascript:openquran(1, 255, 255)">Ayat al-Kursi</a>'
+    assert fix_hyperlinks(html_link) == '<a href="https://quran.com/2/255-255">Ayat al-Kursi</a>'
