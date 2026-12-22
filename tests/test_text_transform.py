@@ -1,7 +1,6 @@
-from text_transform import fix_hyperlinks
 import pytest
 
-from text_transform import cleanup_chapter_title, cleanup_en_chapter_title, cleanup_en_text, cleanup_text, fix_html
+from text_transform import cleanup_chapter_title, cleanup_en_chapter_title, cleanup_en_text, cleanup_text, fix_html, fix_hyperlinks
 
 
 @pytest.mark.parametrize("cleanup", [cleanup_text, cleanup_en_text, cleanup_chapter_title, cleanup_en_chapter_title])
