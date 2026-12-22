@@ -7,15 +7,7 @@ from werkzeug.exceptions import HTTPException
 
 from app_setup import app
 from hadith_number import HadithNumberQuery
-from models import Book, Chapter, Hadith, HadithCollection
-
-# sunnah.com publishes these as standalone collections, but their hadiths are
-# stored as books of `forty`, so every lookup must also match the book.
-COLLECTION_ALIASES = {
-    "nawawi40": ("forty", "1"),
-    "qudsi40": ("forty", "2"),
-    "shahwaliullah40": ("forty", "3"),
-}
+from models import COLLECTION_ALIASES, Book, Chapter, Hadith, HadithCollection
 
 
 def resolve_collection(name):
@@ -24,10 +16,14 @@ def resolve_collection(name):
     return COLLECTION_ALIASES.get(name, (name, None))
 
 
+# Clients that ask for the stored `forty` collection by name keep seeing it.
+STORED_ALIAS_COLLECTIONS = {collection for collection, _ in COLLECTION_ALIASES.values()}
+
+
 def serialize_as(name):
-    """Use the public alias in place of the stored collection name."""
+    """Echo the collection name the client asked for when it is an alias or `forty` itself."""
     name = (name or "").lower()
-    return {"collection": name} if name in COLLECTION_ALIASES else {}
+    return {"collection": name} if name in COLLECTION_ALIASES or name in STORED_ALIAS_COLLECTIONS else {}
 
 
 def alias_collection(name):
@@ -383,7 +379,7 @@ def api_hadiths_random():
     )
     choice = Hadith.query.with_entities(Hadith.arabicURN).filter(pool).order_by(func.rand()).limit(1).subquery()
     hadith = Hadith.query.join(choice, Hadith.arabicURN == choice.c.arabicURN).first_or_404()
-    return jsonify(hadith.serialize(collection="nawawi40" if hadith.collection == nawawi_collection else None))
+    return jsonify(hadith.serialize())
 
 
 if __name__ == "__main__":
