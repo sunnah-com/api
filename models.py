@@ -9,6 +9,17 @@ from text_transform import cleanup_chapter_title, cleanup_en_chapter_title, clea
 db = SQLAlchemy(app)
 db.reflect()
 
+# sunnah.com publishes these as standalone collections, but their hadiths are
+# stored as books of `forty`, so every lookup must also match the book.
+COLLECTION_ALIASES = {
+    "nawawi40": ("forty", "1"),
+    "qudsi40": ("forty", "2"),
+    "shahwaliullah40": ("forty", "3"),
+}
+# The books of `forty` each number their hadiths from 1, so a hadith is only
+# found again from its public collection name.
+PUBLIC_COLLECTION = {stored: name for name, stored in COLLECTION_ALIASES.items()}
+
 
 class HadithCollection(db.Model):
     __tablename__ = "Collections"
@@ -117,7 +128,7 @@ class Hadith(db.Model):
         grades = {"en": self.get_grade("englishgrade1"), "ar": self.get_grade("arabicgrade1")}
 
         return {
-            "collection": collection or self.collection,
+            "collection": collection or PUBLIC_COLLECTION.get((self.collection, self.bookNumber), self.collection),
             "bookNumber": self.bookNumber,
             "chapterId": str(self.babID),
             "hadithNumber": self.hadithNumber,

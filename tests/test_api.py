@@ -209,3 +209,32 @@ def test_random_loads_both_languages_and_grades_in_one_query(get, db):
     assert len(statements) == 1
     assert (en["lang"], en["body"], en["grades"]) == ("en", "<p>Text</p>", [{"graded_by": "Al-Albani", "grade": "Sahih"}])
     assert (ar["lang"], ar["body"], ar["grades"]) == ("ar", "<p>نص</p>", [{"graded_by": "الألباني", "grade": "صحيح"}])
+
+
+def add_forty(db):
+    add_nawawi(db)
+    db.execute("INSERT INTO HadithTable (englishURN, collection, bookNumber, hadithNumber) VALUES (1430010, 'forty', '3', '1')")
+
+
+@pytest.mark.parametrize(("urn", "collection"), [(1400010, "nawawi40"), (1410010, "qudsi40"), (1430010, "shahwaliullah40")])
+def test_forty_reference_round_trip(get, db, urn, collection):
+    """A collection and hadith number taken from a URN lookup find the same hadith again (#4743)."""
+    add_forty(db)
+    hadith = get(f"hadiths/{urn}")
+    ref = f"{hadith['collection']}:{hadith['hadithNumber']}"
+    assert ref == f"{collection}:1"
+    assert get(f"collections/{hadith['collection']}/hadiths/{hadith['hadithNumber']}") == hadith
+    assert get(f"hadiths/refs?refs={ref}")["data"] == [hadith]
+    assert get(f"hadiths/urns?urns={urn}")["data"] == [hadith]
+
+
+def test_forty_by_stored_name(get, db):
+    add_forty(db)
+    assert get("collections/forty/hadiths/1")["collection"] == "forty"
+    assert {h["collection"] for h in get("hadiths?collection=forty")["data"]} == {"forty"}
+    assert sorted(h["collection"] for h in get("hadiths?hadithNumber=1")["data"]) == [
+        "bukhari",
+        "nawawi40",
+        "qudsi40",
+        "shahwaliullah40",
+    ]
