@@ -51,9 +51,15 @@ def standardize_terms(text):
     for old, new in terms:
         text = text.replace(old, new)
 
-    text = re.sub(r"Allah\'s Messenger (?!\()", "Allah's Messenger (\ufdfa) ", text)
-    text = re.sub(r"he Messenger of Allah (?!\()", "he Messenger of Allah (\ufdfa) ", text)
-    return re.sub(r"he Prophet (?!\()", "he Prophet (\ufdfa) ", text)
+    # Add (ﷺ) after mentions of the Prophet, including at the end of a
+    # sentence ("...the Messenger of Allah.") where no space follows.
+    for phrase in ("Allah's Messenger", "he Messenger of Allah", "he Prophet"):
+        text = re.sub(
+            re.escape(phrase) + r"(?![\w(]| \()",
+            phrase + " (\ufdfa)",
+            text,
+        )
+    return text
 
 
 def fix_hyperlinks(text):
