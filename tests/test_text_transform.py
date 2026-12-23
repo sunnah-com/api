@@ -109,3 +109,11 @@ def test_fix_html_escapes_ampersands_once(text):
 def test_fix_hyperlinks_strips_spaces_around_openquran_args():
     html_link = '<a href="javascript:openquran(1, 255, 255)">Ayat al-Kursi</a>'
     assert fix_hyperlinks(html_link) == '<a href="https://quran.com/2/255-255">Ayat al-Kursi</a>'
+
+
+def test_standardize_terms_adds_sallallahu_alayhi_wasallam_at_sentence_end():
+    from text_transform import standardize_terms
+
+    assert standardize_terms("...the Messenger of Allah.") == "...the Messenger of Allah (ﷺ)."
+    assert standardize_terms("The Prophet said") == "The Prophet (ﷺ) said"
+    assert standardize_terms("the Prophet (peace be upon him) said") == "the Prophet (peace be upon him) said"
