@@ -6,8 +6,14 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from flask import Flask
-from werkzeug.test import Client
+from click.testing import CliRunner
+from flask.cli import cli
+
+
+def test_flask_version():
+    result = CliRunner().invoke(cli, ["--version"], catch_exceptions=False)
+    assert result.exit_code == 0
+    assert "Werkzeug" in result.output
 
 
 @pytest.fixture(scope="module")
@@ -42,8 +48,7 @@ def db():
 
 @pytest.fixture(scope="module")
 def api(db):
-    app = Flask(__name__)
-    app.config.update(
+    config = SimpleNamespace(
         TESTING=True,
         DEBUG=False,
         AWS_SECRET="test",
@@ -51,7 +56,8 @@ def api(db):
         SQLALCHEMY_ENGINE_OPTIONS={"creator": lambda: db},
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
     )
-    with patch.dict(sys.modules, app_setup=SimpleNamespace(app=app)):
+    with patch.dict(sys.modules, config=SimpleNamespace(Config=config)):
+        sys.modules.pop("app_setup", None)
         sys.modules.pop("main", None)
         sys.modules.pop("models", None)
         import main
@@ -67,7 +73,7 @@ def client(api, db):
             (10, 'bukhari', '1', '1', 'Sahih'),
             (1410010, 'forty', '2', '1', '');
     """)
-    return Client(api.app)
+    return api.app.test_client()
 
 
 @pytest.fixture
@@ -95,6 +101,10 @@ def test_secret_errors(client, headers, details):
     response = client.get("/v1/hadiths?limit=bad", headers=headers)
     assert response.status_code == 401
     assert response.json == {"error": {"code": 401, "details": details}}
+
+
+def test_pagination_key_order(get):
+    assert list(get("hadiths")) == ["data", "total", "limit", "previous", "next"]
 
 
 @pytest.mark.parametrize("path", ["collections", "hadiths"])
