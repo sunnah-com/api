@@ -8,6 +8,8 @@ Please follow the instructions below.
 
 First create a local `.env.local` configuration file and update values as needed.
 A sample file is provided at `.env.local.sample`.
+For an existing local Docker setup, replace `FLASK_ENV=development` with `FLASK_DEBUG=1` in `.env.local`.
+Use debug mode only for local development because it skips the API secret check.
 
 Run manually:
 ```bash
@@ -16,8 +18,7 @@ cd REPO
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
-export FLASK_ENV=development FLASK_APP=main.py
-flask run --host=0.0.0.0
+flask --app main run --debug
 ```
 
 Or alternatively use `docker-compose` which will give a full environment with a MySQL instance loaded with a sample dataset:
