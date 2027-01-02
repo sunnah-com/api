@@ -61,11 +61,16 @@ def resolve_book_collection(name, book_id):
     return collection
 
 
+def collection_condition(name):
+    """Build the filter matching the hadiths of `name`, scoped to an alias's own book."""
+    collection, book_number = resolve_collection(name)
+    condition = Hadith.collection == collection
+    return condition if book_number is None else and_(condition, Hadith.bookNumber == book_number)
+
+
 def ref_condition(collection, hadith_number):
     """Build the filter matching one `collection:hadithNumber` reference."""
-    name, book_number = resolve_collection(collection)
-    condition = and_(Hadith.collection == name, Hadith.hadithNumber == hadith_number)
-    return condition if book_number is None else and_(condition, Hadith.bookNumber == book_number)
+    return and_(collection_condition(collection), Hadith.hadithNumber == hadith_number)
 
 
 def ref_match(results, collection, hadith_number):
@@ -376,14 +381,20 @@ def api_hadiths_by_refs():
 
 @app.route("/v1/hadiths/random", methods=["GET"])
 def api_hadiths_random():
-    nawawi_collection, nawawi_book = COLLECTION_ALIASES["nawawi40"]
-    pool = or_(
-        Hadith.collection.in_(("shamail", "riyadussalihin", "adab")),
-        and_(Hadith.collection == nawawi_collection, Hadith.bookNumber == nawawi_book),
-    )
+    collection = request.args.get("collection")
+    if collection:
+        pool = collection_condition(collection)
+    else:
+        pool = or_(Hadith.collection.in_(("shamail", "riyadussalihin", "adab")), collection_condition("nawawi40"))
+
     choice = Hadith.query.with_entities(Hadith.arabicURN).filter(pool).order_by(func.rand()).limit(1).subquery()
     hadith = Hadith.query.join(choice, Hadith.arabicURN == choice.c.arabicURN).first_or_404()
-    return jsonify(hadith.serialize(collection="nawawi40" if hadith.collection == nawawi_collection else None))
+
+    # Nawawi's Forty is the only part of `forty` in the default pool.
+    if not collection and hadith.collection == "forty":
+        collection = "nawawi40"
+
+    return jsonify(hadith.serialize(**serialize_as(collection)))
 
 
 if __name__ == "__main__":
