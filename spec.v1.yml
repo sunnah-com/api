@@ -389,7 +389,9 @@ paths:
   "/hadiths/random":
     get:
       summary: Get a random hadith
-      description: Selects a hadith at random from Shamail, Riyad as-Salihin, Al-Adab al-Mufrad, and Nawawi's Forty.
+      description: >-
+        Selects a hadith at random from the given collection.
+        Without a collection, selects from Shamail, Riyad as-Salihin, Al-Adab al-Mufrad, and Nawawi's Forty.
       responses:
         "200":
           description: A randomly selected hadith
@@ -397,6 +399,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Hadith"
+        "404":
+          description: The collection is unknown or has no hadiths
+      parameters:
+        - in: query
+          name: collection
+          description: Name of the collection
+          schema:
+            type: string
+          example: nawawi40
 servers:
   - url: https://api.sunnah.com/v1/
 components:

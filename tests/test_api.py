@@ -195,6 +195,41 @@ def test_random_only_includes_nawawi_from_forty(get, db):
     assert get("hadiths/random")["collection"] == "nawawi40"
 
 
+@pytest.mark.parametrize("name", ["shamail", "riyadussalihin", "adab"])
+def test_random_default_pool(get, db, name):
+    db.execute("INSERT INTO HadithTable (collection) VALUES (?)", (name,))
+    assert get("hadiths/random")["collection"] == name
+
+
+@pytest.mark.parametrize(
+    ("name", "collection", "urn"),
+    [("bukhari", "bukhari", 10), ("Bukhari", "bukhari", 10), ("nawawi40", "nawawi40", 1400010), ("Qudsi40", "qudsi40", 1410010)],
+)
+def test_random_from_collection(get, db, name, collection, urn):
+    add_nawawi(db)
+    for _ in range(10):
+        hadith = get(f"hadiths/random?collection={name}")
+        assert (hadith["collection"], hadith["hadith"][0]["urn"]) == (collection, urn)
+
+
+def test_random_from_stored_collection(get, db):
+    add_nawawi(db)
+    for _ in range(10):
+        assert get("hadiths/random?collection=forty")["collection"] == "forty"
+
+
+@pytest.mark.parametrize("name", ["unknown", "adab", "shahwaliullah40"])
+def test_random_from_collection_without_hadiths(get, db, name):
+    add_nawawi(db)
+    get(f"hadiths/random?collection={name}", 404)
+
+
+def test_random_with_blank_collection_uses_default_pool(get, db):
+    get("hadiths/random?collection=", 404)
+    add_nawawi(db)
+    assert get("hadiths/random?collection=")["collection"] == "nawawi40"
+
+
 def test_random_loads_both_languages_and_grades_in_one_query(get, db):
     db.execute("""
         INSERT INTO HadithTable (collection, englishText, arabicText, englishgrade1, arabicgrade1)
